@@ -6,7 +6,7 @@
 
 > AI-powered learning coach that accelerates mastery through spaced repetition, personalized syllabi, and active practice.
 
-**Built for [Claude Code](https://claude.com/claude-code)** - Integrates AI coaching directly into your development environment.
+**Built for [Codex](https://developers.openai.com/codex/cli) and [Claude Code](https://claude.com/claude-code)** - Uses a shared Learn FASTER skill so the same workflow can run across both tools.
 
 ## Why Learn FASTER?
 
@@ -50,7 +50,7 @@ Then in any project directory, simply run:
 learn-faster
 ```
 
-This will auto-initialize on first run and launch Claude Code with FASTER coaching mode.
+This will auto-initialize on first run and launch your installed assistant with FASTER coaching mode. If both CLIs are installed, `learn-faster` uses Codex by default. Set `LEARN_FASTER_AGENT=claude` or `LEARN_FASTER_AGENT=codex` to force one.
 
 ### Option 2: One-Time Use
 
@@ -66,12 +66,19 @@ On first run, learn-faster creates:
 
 ```
 your-project/
+├── AGENTS.md
+├── CLAUDE.md
+├── skills/
+│   └── learn-faster/
+│       ├── SKILL.md
+│       ├── agents/openai.yaml
+│       └── references/
 ├── .claude/
-│   ├── agents/practice-creator.md
 │   ├── commands/
 │   │   ├── learn.md
 │   │   ├── review.md
-│   │   └── progress.md
+│   │   ├── progress.md
+│   │   └── generate-exam.md (exam mode only)
 │   └── settings.local.json
 ├── .learning/
 │   ├── config.json (tracks initialization)
@@ -81,7 +88,6 @@ your-project/
 │   │   ├── review_scheduler.py
 │   │   └── generate_syllabus.py
 │   └── references/faster_framework.md
-└── CLAUDE.md
 ```
 
 ## Quick Start
@@ -103,11 +109,15 @@ your-project/
 
     - Prompt you to select a learning mode
     - Initialize the project structure
-    - Launch Claude Code with FASTER coaching enabled
+    - Launch Codex or Claude Code with FASTER coaching enabled
 
 3. **Start learning**
 
     ```bash
+    # In Codex
+    Start or continue learning "Golang fundamentals" using Learn FASTER.
+
+    # In Claude Code
     /learn "Golang fundamentals"
     ```
 
@@ -120,7 +130,8 @@ The "T" in FASTER—teaching to retain—is the key differentiator. Here's how i
 ```bash
 mkdir learn-go && cd learn-go
 learn-faster                    # Select "Balanced" mode
-/learn "Go error handling"      # In Claude Code
+# In Codex: Start or continue learning "Go error handling" using Learn FASTER.
+# In Claude Code: /learn "Go error handling"
 ```
 
 ```
@@ -146,17 +157,31 @@ Coach: ✅ Great explanation! You nailed the key insight—wrapped errors
 
 ### CLI Commands
 
--   `learn-faster` - Launch Claude Code with FASTER coaching (auto-initializes on first run)
+-   `learn-faster` - Launch Codex or Claude Code with FASTER coaching (auto-initializes on first run)
 -   `learn-faster init` - Force re-initialization or switch learning modes
 -   `learn-faster version` - Show current version
 
+### Shared Skill
+
+Learn FASTER now installs a shared skill at `skills/learn-faster/SKILL.md`. This is the source of truth for the workflow across tools.
+
+### Codex Prompts
+
+Once Codex is running, use natural-language prompts:
+
+-   `Start or continue learning "[topic]" using Learn FASTER`
+-   `Run my Learn FASTER reviews`
+-   `Show my Learn FASTER progress`
+-   `Generate a Learn FASTER practice exam for my current topic`
+
 ### Claude Code Slash Commands
 
-Once Claude Code is running, use these commands:
+Claude Code still gets slash-command shims that point at the same shared skill:
 
 -   `/learn [topic]` - Start or continue learning a topic with personalized syllabus
 -   `/review` - Spaced repetition review session for topics you've learned
 -   `/progress` - View detailed progress report and learning statistics
+-   `/generate-exam` - Generate printable exam paper and answer key in exam mode
 
 ## Learning Modes
 
@@ -198,7 +223,7 @@ Learn FASTER is ideal for:
 ## Requirements
 
 -   Python 3.12+
--   [Claude Code](https://claude.com/claude-code)
+-   [Codex CLI](https://developers.openai.com/codex/cli) or [Claude Code](https://claude.com/claude-code)
 -   [uv](https://docs.astral.sh/uv/) package manager
 
 ## Contributing

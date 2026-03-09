@@ -71,7 +71,7 @@ def generate_quiz_directive(topic_slug: str, base_dir: str = ".learning"):
     concept_names = [c["concept"] for c in concepts]
 
     directive = f"""
-After logging progress, create a quick conceptual quiz using AskUserQuestion.
+After logging progress, create a quick conceptual quiz using either a structured choice UI or plain-text numbered options.
 
 Pick ONE concept from these least-reviewed concepts: {', '.join(concept_names)}
 
@@ -81,7 +81,7 @@ Create a multiple-choice question that tests understanding (not memorization):
 - After user answers, explain why the correct answer is right and why others are wrong
 - Keep it quick (30 seconds to answer)
 
-Example format for AskUserQuestion:
+Example format for a structured choice UI:
 {{
   "question": "What is the main purpose of [concept]?",
   "header": "Quick Quiz",

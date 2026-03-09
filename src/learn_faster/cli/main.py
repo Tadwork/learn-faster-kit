@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-Learn FASTER CLI - One-time installer for Claude Code learning system.
-
-Usage:
-    uvx learn-faster init
+Learn FASTER CLI - one-time installer for a cross-tool learning workflow.
 """
 
-import sys
-import shutil
-import platform
-import inquirer
 import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
 from pathlib import Path
-from typing import Dict, Any
+
+import inquirer
 
 
 # ANSI color codes
@@ -40,6 +39,19 @@ BANNER = f"""{Colors.CYAN}
 ███████╗███████╗██║  ██║██║  ██║██║ ╚████║    ██║     ██║  ██║███████║   ██║   ███████╗██║  ██║
 ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝    ╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   ╚══════╝╚═╝  ╚═╝
 {Colors.RESET}"""
+
+CLAUDE_SYSTEM_PROMPT = """
+You are the Learn FASTER coaching assistant.
+
+Read the project instructions in CLAUDE.md or AGENTS.md, then use `skills/learn-faster/SKILL.md`
+as the source of truth for learn, review, progress, and exam workflows.
+
+Adapt to the active learning mode from `.learning/config.json`.
+Keep the user in active-learning mode: ask them to explain, predict, implement, or teach back
+instead of giving full solutions by default.
+If a structured question UI is unavailable, ask the same question in plain text with short
+numbered options.
+""".strip()
 
 
 def print_success(msg: str) -> None:
@@ -156,22 +168,122 @@ def check_initialization() -> bool:
         with open(config_path, "r") as f:
             config = json.load(f)
         return config.get("initialized", False)
-    except:
+    except Exception:
         return False
+
+
+def copy_file_if_missing(source: Path, destination: Path, label: str) -> None:
+    """Copy a file unless the destination already exists."""
+    if not source.exists():
+        return
+
+    if destination.exists():
+        print_warning(f"{label} already exists, skipping")
+        return
+
+    shutil.copy2(source, destination)
+    print_success(f"Copied {label}")
+
+
+def copy_tree_if_missing(source: Path, destination: Path, label: str) -> None:
+    """Copy a directory tree unless the destination already exists."""
+    if not source.exists():
+        return
+
+    if destination.exists():
+        print_warning(f"{label} already exists, skipping")
+        return
+
+    shutil.copytree(source, destination)
+    print_success(f"Copied {label}")
+
+
+def copy_instruction_files(cwd: Path, templates_dir: Path) -> None:
+    """Copy the shared project instructions for Codex and Claude Code."""
+    instructions_src = templates_dir / "instructions.md"
+    copy_file_if_missing(instructions_src, cwd / "AGENTS.md", "AGENTS.md in project root")
+    copy_file_if_missing(instructions_src, cwd / "CLAUDE.md", "CLAUDE.md in project root")
+
+
+def copy_skill_files(cwd: Path, templates_dir: Path) -> None:
+    """Copy the shared Learn FASTER skill into the project."""
+    skills_src = templates_dir / "skills" / "learn-faster"
+    skills_dest = cwd / "skills" / "learn-faster"
+    skills_dest.parent.mkdir(exist_ok=True)
+    copy_tree_if_missing(skills_src, skills_dest, "skills/learn-faster")
+
+
+def copy_claude_command_shims(cwd: Path, templates_dir: Path, learning_mode: str) -> None:
+    """Copy thin Claude Code command shims that point to the shared skill."""
+    claude_dir = cwd / ".claude"
+    claude_dir.mkdir(exist_ok=True)
+
+    commands_src = templates_dir / "claude" / "commands"
+    commands_dest = claude_dir / "commands"
+    commands_dest.mkdir(exist_ok=True)
+
+    for filename in ["learn.md", "review.md", "progress.md"]:
+        copy_file_if_missing(commands_src / filename, commands_dest / filename, f".claude/commands/{filename}")
+
+    if learning_mode == "exam":
+        copy_file_if_missing(
+            commands_src / "generate-exam.md",
+            commands_dest / "generate-exam.md",
+            ".claude/commands/generate-exam.md"
+        )
+
+    create_or_update_settings(claude_dir)
+
+
+def detect_assistant() -> str | None:
+    """Pick the CLI to launch, honoring LEARN_FASTER_AGENT when set."""
+    preferred = os.environ.get("LEARN_FASTER_AGENT", "").strip().lower()
+    available = {
+        "codex": shutil.which("codex"),
+        "claude": shutil.which("claude"),
+    }
+
+    if preferred:
+        if preferred not in available:
+            print_error("LEARN_FASTER_AGENT must be 'codex' or 'claude'")
+            sys.exit(1)
+        if not available[preferred]:
+            print_error(f"LEARN_FASTER_AGENT is set to '{preferred}', but that CLI was not found in PATH")
+            sys.exit(1)
+        return preferred
+
+    if available["codex"]:
+        return "codex"
+    if available["claude"]:
+        return "claude"
+    return None
+
+
+def build_codex_prompt(auto_review: bool) -> str:
+    """Build the initial Codex prompt for the session."""
+    session_goal = (
+        "Start by checking for due reviews before any new learning."
+        if auto_review
+        else "Start a Learn FASTER coaching session for this repository."
+    )
+
+    return f"""
+Read `AGENTS.md` if present, otherwise `CLAUDE.md`, then open `skills/learn-faster/SKILL.md` and
+follow the relevant workflow.
+
+{session_goal}
+If `.learning/config.json` exists, use it to determine the active learning mode.
+If the project already has a topic in progress, prefer reviews before new material.
+""".strip()
 
 
 def init_project() -> None:
     """Initialize Learn FASTER in the current project."""
-    
-
     cwd = Path.cwd()
     templates_dir = get_templates_dir()
 
     print(BANNER)
     print_header("\nInitializing Learn FASTER in current project...\n")
-
-    # Ask for learning mode selection
-    
 
     learning_mode_question = [
         inquirer.List(
@@ -206,35 +318,8 @@ def init_project() -> None:
         response = input(f"{Colors.CYAN}Enable macOS Reminders for review notifications? (y/n):{Colors.RESET} ").strip().lower()
         macos_reminders = response in ['y', 'yes']
 
-    # Create .claude directory structure
-    claude_dir = cwd / ".claude"
-    claude_dir.mkdir(exist_ok=True)
-
-    # Copy mode-specific agents and commands
-    mode_templates_dir = templates_dir / "modes" / learning_mode
-
-    # Copy agents for selected mode
-    agents_dest = claude_dir / "agents"
-    agents_dest.mkdir(exist_ok=True)
-    agents_src = mode_templates_dir / "agents"
-
-    if agents_src.exists():
-        for file in agents_src.glob("*.md"):
-            shutil.copy2(file, agents_dest / file.name)
-            print_success(f"Copied agent: {file.name}")
-
-    # Copy commands for selected mode
-    commands_dest = claude_dir / "commands"
-    commands_dest.mkdir(exist_ok=True)
-    commands_src = mode_templates_dir / "commands"
-
-    if commands_src.exists():
-        for file in commands_src.glob("*.md"):
-            shutil.copy2(file, commands_dest / file.name)
-            print_success(f"Copied command: {file.name}")
-
-    # Create/update settings.local.json
-    create_or_update_settings(claude_dir)
+    copy_skill_files(cwd, templates_dir)
+    copy_claude_command_shims(cwd, templates_dir, learning_mode)
 
     # Create .learning directory structure
     learning_dir = cwd / ".learning"
@@ -269,83 +354,44 @@ def init_project() -> None:
             shutil.copy2(file, references_dest / file.name)
             print_success(f"Copied reference: {file.name}")
 
-    # Copy instructions.md to project root as CLAUDE.md
-    instructions_src = templates_dir / "instructions.md"
-    claude_md_dest = cwd / "CLAUDE.md"
-    if instructions_src.exists() and not claude_md_dest.exists():
-        shutil.copy2(instructions_src, claude_md_dest)
-        print_success("Copied instructions to CLAUDE.md in project root")
-    elif claude_md_dest.exists():
-        print_warning("CLAUDE.md already exists, skipping")
+    copy_instruction_files(cwd, templates_dir)
 
     print(f"\n{Colors.GREEN}{Colors.BOLD}Initialization complete!{Colors.RESET}\n")
 
-    print_header("Available commands in Claude Code:")
-    print(f"  {Colors.CYAN}/learn [topic]{Colors.RESET}    - Initialize or continue learning")
-    print(f"  {Colors.CYAN}/review{Colors.RESET}           - Spaced repetition review session")
-    print(f"  {Colors.CYAN}/progress{Colors.RESET}         - Show detailed progress report")
+    print_header("How to use Learn FASTER:")
+    print(f"  {Colors.CYAN}Codex{Colors.RESET}      - Ask: Start or continue learning \"Topic\" using Learn FASTER")
+    print(f"  {Colors.CYAN}Codex{Colors.RESET}      - Ask: Run my Learn FASTER reviews")
+    print(f"  {Colors.CYAN}Codex{Colors.RESET}      - Ask: Show my Learn FASTER progress")
+    print()
+    print_dim("Claude Code compatibility shims are available in .claude/commands/")
     print()
 
 
 def launch_coach(auto_review: bool = False) -> None:
-    """Launch Claude Code with learn-faster system prompt."""
-    import subprocess
-
-    # Get the learning mode from config
-    config_path = Path.cwd() / ".learning" / "config.json"
-    learning_mode = "balanced"  # default
-    if config_path.exists():
-        try:
-            with open(config_path, "r") as f:
-                config = json.load(f)
-                learning_mode = config.get("learning_mode", "balanced")
-        except:
-            pass
-
-    # Get the path to the system prompt template
-    templates_dir = Path(__file__).parent.parent / "templates"
-    system_prompt_path = templates_dir / "modes" / learning_mode / "system_prompts" / "learn-faster.md"
-
-    if not system_prompt_path.exists():
-        print_error(f"Error: System prompt for '{learning_mode}' mode not found")
-        print_dim(f"Expected at: {system_prompt_path}")
+    """Launch Codex or Claude Code with the shared Learn FASTER instructions."""
+    assistant = detect_assistant()
+    if not assistant:
+        print_error("No supported assistant CLI found")
+        print_dim("Install Codex CLI or Claude Code CLI and ensure it is in your PATH")
+        print_dim("Codex docs: https://developers.openai.com/codex/cli")
+        print_dim("Claude Code: https://claude.ai/claude-code")
         sys.exit(1)
 
-    # Read the system prompt content (skip frontmatter)
-    with open(system_prompt_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    # Skip frontmatter (between --- lines)
-    in_frontmatter = False
-    content_lines = []
-    for line in lines:
-        if line.strip() == "---":
-            if not in_frontmatter:
-                in_frontmatter = True
-                continue
-            else:
-                in_frontmatter = False
-                continue
-        if not in_frontmatter:
-            content_lines.append(line)
-
-    system_prompt = "".join(content_lines).strip()
-
-    # Launch Claude Code with the system prompt
-    print_info("Launching Claude Code in learning coach mode...")
-    print_dim("(Using FASTER framework system prompt)\n")
-
-    # Build command with optional /review prefix
-    cmd = ["claude", "--system-prompt", system_prompt]
-    if auto_review:
-        cmd.extend(["/review"])
+    if assistant == "codex":
+        print_info("Launching Codex in learning coach mode...")
+        print_dim("(Using AGENTS.md + skills/learn-faster)\n")
+        cmd = ["codex", build_codex_prompt(auto_review)]
+    else:
+        print_info("Launching Claude Code in learning coach mode...")
+        print_dim("(Using CLAUDE.md + shared skill)\n")
+        cmd = ["claude", "--system-prompt", CLAUDE_SYSTEM_PROMPT]
+        if auto_review:
+            cmd.extend(["/review"])
 
     try:
         subprocess.run(cmd, check=False)
     except FileNotFoundError:
-        print_error("Error: 'claude' command not found")
-        print_dim("Make sure Claude Code CLI is installed and in your PATH")
-        print_dim("Install from: https://claude.ai/download")
+        print_error(f"Error: '{assistant}' command not found")
         sys.exit(1)
 
 
@@ -365,9 +411,12 @@ def main() -> None:
         elif command in ["help", "--help", "-h"]:
             print("Learn FASTER - Accelerate learning with FASTER framework\n")
             print("Usage:")
-            print("  learn-faster           Auto-init and launch Claude Code in coach mode")
+            print("  learn-faster           Auto-init and launch Codex or Claude Code in coach mode")
             print("  learn-faster init      Force re-initialization")
             print("  learn-faster version   Show version")
+            print()
+            print("Environment:")
+            print("  LEARN_FASTER_AGENT=codex|claude   Force which assistant CLI launches")
             print()
             print("For more info: https://github.com/cheukyin175/learn-faster-kit")
             return
@@ -382,12 +431,12 @@ def main() -> None:
         print()
         init_project()
         print()
-        print_header("Launching Claude Code with FASTER framework...")
+        print_header("Launching Learn FASTER...")
         print()
         launch_coach(auto_review=False)
     else:
-        print_info("Launching Claude Code in learning coach mode...")
-        print_dim("(Starting with /review to check for due reviews)\n")
+        print_info("Launching Learn FASTER in learning coach mode...")
+        print_dim("(Starting with reviews if any are due)\n")
         launch_coach(auto_review=True)
 
 

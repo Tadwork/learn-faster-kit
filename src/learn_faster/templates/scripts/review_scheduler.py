@@ -38,7 +38,7 @@ def add_macos_reminder(concept: str, topic_slug: str, review_date: datetime) -> 
         applescript = f'''
         tell application "Reminders"
             tell list "Learn FASTER"
-                make new reminder with properties {{name:"Review: {concept} ({topic_slug})", due date:date "{reminder_date}", body:"Time to review '{concept}' from your {topic_slug} learning. Run /review in Claude Code."}}
+                make new reminder with properties {{name:"Review: {concept} ({topic_slug})", due date:date "{reminder_date}", body:"Time to review '{concept}' from your {topic_slug} learning. Resume Learn FASTER in Codex or Claude Code."}}
             end tell
         end tell
         '''
@@ -128,7 +128,7 @@ def add_review_item(topic_slug: str, concept: str, base_dir: str = ".learning"):
         "next_review_days": REVIEW_INTERVALS[0],
         "next_review_date": next_review_date,
         "macos_reminder_added": reminder_added,
-        "llm_directive": "Concept added to review schedule. Use `AskUserQuestion` to ask what they want to do next: continue learning, practice",
+        "llm_directive": "Concept added to review schedule. Ask what they want to do next: continue learning, practice, or stop. Use a structured choice UI if available, otherwise ask in plain text.",
         "suggested_response": f"✅ Added '{concept}' to review schedule. First review in {REVIEW_INTERVALS[0]} day(s)." +
                             (f" 📅 macOS Reminder set for {next_review_date} at 9:00 AM." if reminder_added else "")
     }

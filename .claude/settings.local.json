@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 .learning/scripts/:*)",
+      "Bash(ls:*)",
+      "Read(.learning/**)",
+      "Write(.learning/**)",
+      "Write(**/*.md)",
+      "Read(**/*.md)"
+    ],
+    "deny": [
+      "Bash(rm:*)",
+      "Bash(curl:*)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Write(.env)",
+      "Write(.env.*)"
+    ]
+  },
+  "companyAnnouncements": [
+    "\ud83d\ude80 Learn FASTER is active! Use /learn \"Topic\" to start learning"
+  ]
+}

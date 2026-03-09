@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate a structured learning syllabus for a topic.
-This is a helper that Claude will use to create comprehensive learning paths.
+This is a helper that the learning coach will use to create comprehensive learning paths.
 """
 
 import json
